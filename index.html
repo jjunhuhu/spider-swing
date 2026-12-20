@@ -10,7 +10,15 @@
   video{display:none}
   #cam{position:fixed;right:8px;bottom:8px;width:160px;height:120px;border:2px solid #2dd4bf;border-radius:8px;background:#000;display:none;opacity:.9}
   #hud{position:fixed;left:12px;top:10px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none}
-  #score{font-size:30px}
+  #score{font-size:34px;letter-spacing:1px}
+  #spd{font-size:15px;color:#5ffbf1}
+  #hqBtn{position:fixed;right:8px;top:8px;font-size:12px;padding:6px 10px;border-radius:8px;background:#0008;color:#fff;border:1px solid #fff4;font-weight:600;z-index:5}
+  #chargebar{position:fixed;left:50%;bottom:22%;width:220px;height:12px;margin-left:-110px;background:#0008;border:2px solid #5ffbf1;border-radius:8px;display:none;overflow:hidden}
+  #chargefill{height:100%;width:0;background:linear-gradient(90deg,#5ffbf1,#ff4fd8)}
+  #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,12,.6) 100%)}
+  #pop{position:fixed;left:50%;top:32%;transform:translateX(-50%);font-size:38px;font-weight:800;color:#5ffbf1;text-shadow:0 0 14px #5ffbf1;opacity:0;pointer-events:none}
+  #pop.go{animation:popA .8s ease-out forwards}
+  @keyframes popA{0%{opacity:1;transform:translate(-50%,0) scale(1.3)}100%{opacity:0;transform:translate(-50%,-50px) scale(1)}}
   #best,#hands{font-size:14px;opacity:.85}
   #leanbar{position:fixed;left:50%;top:14px;width:140px;height:8px;margin-left:-70px;background:#2dd4bf55;border-radius:4px;display:none}
   #leandot{position:absolute;top:-4px;left:67px;width:6px;height:16px;background:#fff;border-radius:3px}
@@ -22,22 +30,37 @@
   button{font-size:20px;padding:12px 28px;border:0;border-radius:12px;background:#2dd4bf;color:#04201c;font-weight:700}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/MaskPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 </head>
 <body>
 <canvas id="three"></canvas>
 <video id="video" playsinline muted></video>
 <canvas id="cam" width="160" height="120"></canvas>
-<div id="hud"><div id="score">0 m</div><div id="best"></div><div id="hands"></div></div>
+<div id="vig"></div>
+<div id="pop"></div>
+<div id="chargebar"><div id="chargefill"></div></div>
+<div id="hud"><div id="score">0 m</div><div id="spd"></div><div id="best"></div><div id="hands"></div></div>
 <div id="leanbar"><div id="leandot"></div></div>
 <div id="status"></div>
+<button id="hqBtn">그래픽: 높음</button>
 
 <div id="panel">
   <h1>거미줄 스윙 (1인칭)</h1>
-  <p><b>오른손을 머리 위로</b> 들면 오른쪽 건물에, <b>왼손을 들면</b> 왼쪽 건물에 거미줄이 붙어.<br>
-  <b>손을 내리면</b> 줄을 놓고 날아가.<br>
+  <p><b>오른손으로 🤘</b>(검지·새끼손가락만 펴기)를 하면 오른쪽 건물에, <b>왼손으로 🤘</b>를 하면 왼쪽 건물에 거미줄이 붙어.<br>
+  <b>손을 풀면</b> 줄을 놓고 날아가.<br>
+  <b>양손으로 🤘🤘</b>를 앞으로 쏘면 멀리 앞쪽에 거미줄 2개가 붙어. 그다음 <b>손을 몸쪽으로 확 당기면</b> 거미줄 쪽으로 슝 끌려가!<br>
+  링을 통과하면 +30, 구슬을 먹으면 +10! 앞에 구름다리가 나오면 위나 아래로 피해.<br>
+  <b>벽에 붙으면</b> 벽을 타고 달리고, 고개를 들면 위로 올라가.<br>
+  <b>속도 160km/h 이상</b>으로 드론에 부딪히면 드론을 부수고 +50!<br>
   <b>몸통을 좌우로 기울이면</b> 방향이 바뀌어.<br>
   <b>고개를 돌리거나 숙이면</b> 시점이 따라 움직이고, <b>팔을 움직이면</b> 화면 속 히어로 팔도 똑같이 움직여.<br>
-  땅, 건물, 빨간 드론에 닿으면 끝!</p>
+  땅에 오래 닿거나 느린 채로 드론에 부딪히면 끝!</p>
   <p style="opacity:.7;font-size:13px">카메라가 안 될 때: 화면 왼쪽/오른쪽 꾹 누르기 (또는 Q / 스페이스), 방향키 ← → = 기울이기<br>전신이 보이게 카메라에서 2~3걸음 떨어져 서줘</p>
   <button id="startBtn">시작하기</button>
 </div>
@@ -49,7 +72,7 @@
 </div>
 
 <script type="module">
-import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import {PoseLandmarker, HandLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
 const $ = id => document.getElementById(id);
 const video = $('video'), cam = $('cam'), cg = cam.getContext('2d');
@@ -59,23 +82,104 @@ const statusEl = $('status'), panel = $('panel'), overEl = $('over');
 const renderer = new THREE.WebGLRenderer({canvas: $('three'), antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
-const SKY = 0x1a2145;
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 70, 400);
+const SKY = 0x3a2f68;
+{ const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#050918'); gr.addColorStop(0.5, '#1b2352'); gr.addColorStop(1, '#5a3a7a');
+  x.fillStyle = gr; x.fillRect(0, 0, 4, 256); scene.background = new THREE.CanvasTexture(c); }
+scene.fog = new THREE.Fog(SKY, 60, 400);
 const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 scene.add(new THREE.HemisphereLight(0xaab8ff, 0x302040, 0.9));
 const sun = new THREE.DirectionalLight(0xffd9b0, 0.8); sun.position.set(-30, 80, 20); scene.add(sun);
-function resize(){ renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+// 하늘: 별 + 달 (카메라를 따라다님)
+const skyG = new THREE.Group(); scene.add(skyG);
+{ const a = new Float32Array(900);
+  for(let i = 0; i < 300; i++){ const th = Math.random()*Math.PI*2, y = Math.random()*0.95 + 0.05, r = Math.sqrt(1 - y*y);
+    a[i*3] = Math.cos(th)*r*450; a[i*3+1] = y*450; a[i*3+2] = Math.sin(th)*r*450; }
+  const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.BufferAttribute(a, 3));
+  skyG.add(new THREE.Points(gm, new THREE.PointsMaterial({color: 0xffffff, size: 1.8, sizeAttenuation: false, fog: false})));
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(22, 24, 24), new THREE.MeshBasicMaterial({color: 0xfff1cf, fog: false}));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(36, 24, 24), new THREE.MeshBasicMaterial({color: 0xfff1cf, fog: false, transparent: true, opacity: 0.13}));
+  moon.position.set(-160, 150, -380); halo.position.copy(moon.position); skyG.add(moon, halo); }
+
+// 소리 (WebAudio)
+let AC = null, NB = null, windG = null;
+function initAudio(){
+  try{
+    AC = new (window.AudioContext || window.webkitAudioContext)(); AC.resume();
+    const len = AC.sampleRate * 2; NB = AC.createBuffer(1, len, AC.sampleRate);
+    const d = NB.getChannelData(0); for(let i = 0; i < len; i++) d[i] = Math.random()*2 - 1;
+    const src = AC.createBufferSource(); src.buffer = NB; src.loop = true;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    windG = AC.createGain(); windG.gain.value = 0; src.connect(lp); lp.connect(windG); windG.connect(AC.destination); src.start();
+  }catch(e){ AC = null; }
+}
+function burst(f0, f1, dur, vol){
+  if(!AC || !NB) return;
+  const s = AC.createBufferSource(); s.buffer = NB;
+  const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2;
+  const g = AC.createGain(), t = AC.currentTime;
+  bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(bp); bp.connect(g); g.connect(AC.destination); s.start(t); s.stop(t + dur + 0.05);
+}
+function beep(f, dur, vol, delay = 0){
+  if(!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + delay;
+  o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+function pop(txt){ const e = document.getElementById('pop'); e.textContent = txt; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+
+// 빛 번짐(블룸) - 네온/창문/거미줄이 빛나 보임. 로드 실패하거나 '낮음'이면 자동으로 끔
+let composer = null, hq = true;
+try{ hq = localStorage.getItem('swingHQ') !== '0'; }catch(e){}
+function setupComposer(){
+  composer = null;
+  if(!hq || !THREE.EffectComposer || !THREE.UnrealBloomPass || !THREE.RenderPass) return;
+  try{
+    const c = new THREE.EffectComposer(renderer);
+    c.addPass(new THREE.RenderPass(scene, camera));
+    c.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.85, 0.6, 0.62));
+    c.setSize(innerWidth, innerHeight); composer = c;
+  }catch(e){ composer = null; }
+}
+
+// 속도감 줄무늬 (공기 중 먼지가 휙휙 지나감)
+const NS = 160, sPos = new Float32Array(NS * 3), sArr = new Float32Array(NS * 6), sGeo = new THREE.BufferGeometry();
+for(let i = 0; i < NS; i++) sPos[i*3+2] = 1e9;
+sGeo.setAttribute('position', new THREE.BufferAttribute(sArr, 3));
+const streaks = new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({color: 0xcfe8ff, transparent: true, opacity: 0.35, fog: false}));
+streaks.frustumCulled = false; scene.add(streaks);
+function updateStreaks(pp, vv){
+  const sp = vv.length(), len = Math.min(9, sp * 0.09), inv = sp > 0.1 ? len / sp : 0;
+  for(let i = 0; i < NS; i++){
+    if(sPos[i*3+2] > pp.z + 6 || Math.abs(sPos[i*3] - pp.x) > 32){
+      sPos[i*3] = pp.x + (Math.random() - 0.5) * 50; sPos[i*3+1] = Math.max(2, pp.y + (Math.random() - 0.5) * 30);
+      sPos[i*3+2] = pp.z - 15 - Math.random() * 110;
+    }
+    sArr[i*6] = sPos[i*3]; sArr[i*6+1] = sPos[i*3+1]; sArr[i*6+2] = sPos[i*3+2];
+    sArr[i*6+3] = sPos[i*3] - vv.x * inv; sArr[i*6+4] = sPos[i*3+1] - vv.y * inv; sArr[i*6+5] = sPos[i*3+2] - vv.z * inv;
+  }
+  sGeo.attributes.position.needsUpdate = true;
+}
+
+function resize(){ renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); if(composer) composer.setSize(innerWidth, innerHeight); }
+addEventListener('resize', resize); resize(); setupComposer();
 
 // 창문 텍스처
 const winCv = document.createElement('canvas'); winCv.width = 64; winCv.height = 64;
-{ const c = winCv.getContext('2d'); c.fillStyle = '#20274a'; c.fillRect(0,0,64,64);
-  for(let y=4;y<64;y+=16) for(let x=4;x<64;x+=16){ c.fillStyle = Math.random()<0.45 ? '#ffd27a' : '#2f3a6b'; c.fillRect(x,y,8,10); } }
-const baseTex = new THREE.CanvasTexture(winCv);
-baseTex.wrapS = baseTex.wrapT = THREE.RepeatWrapping;
+const litCv = document.createElement('canvas'); litCv.width = 64; litCv.height = 64;
+{ const c = winCv.getContext('2d'), l = litCv.getContext('2d');
+  c.fillStyle = '#161c3c'; c.fillRect(0,0,64,64); l.fillStyle = '#000'; l.fillRect(0,0,64,64);
+  const cols = ['#ffd27a', '#ffe9b0', '#9fe8ff', '#ffb5d8'];
+  for(let y=4;y<64;y+=16) for(let x=4;x<64;x+=16){
+    const on = Math.random() < 0.5, col = cols[(Math.random()*4)|0];
+    c.fillStyle = on ? col : '#27305e'; c.fillRect(x,y,8,10);
+    if(on){ l.fillStyle = col; l.fillRect(x,y,8,10); } } }
+const baseTex = new THREE.CanvasTexture(winCv), litTex = new THREE.CanvasTexture(litCv);
+baseTex.wrapS = baseTex.wrapT = litTex.wrapS = litTex.wrapT = THREE.RepeatWrapping;
 
 // 땅 (격자 무늬로 속도감)
 const gCv = document.createElement('canvas'); gCv.width = 64; gCv.height = 64;
@@ -83,22 +187,33 @@ const gCv = document.createElement('canvas'); gCv.width = 64; gCv.height = 64;
 const gTex = new THREE.CanvasTexture(gCv); gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(400/24, 1400/24);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 1400), new THREE.MeshBasicMaterial({map: gTex}));
 ground.rotation.x = -Math.PI/2; scene.add(ground);
+// 도로 (가운데 노란 점선)
+const rCv = document.createElement('canvas'); rCv.width = 64; rCv.height = 64;
+{ const c = rCv.getContext('2d'); c.fillStyle = '#1a1d38'; c.fillRect(0,0,64,64);
+  c.fillStyle = '#e5e7eb'; c.fillRect(2,0,2,64); c.fillRect(60,0,2,64);
+  c.fillStyle = '#fbbf24'; c.fillRect(30,0,4,28); }
+const rTex = new THREE.CanvasTexture(rCv); rTex.wrapS = rTex.wrapT = THREE.RepeatWrapping; rTex.repeat.set(1, 1);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(32, 1400), new THREE.MeshBasicMaterial({map: rTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}));
+road.rotation.x = -Math.PI/2; road.material.userData.shared = true;   // 도로는 구간마다 따로 깔림
 
 // 거미줄 (원통) + 앵커 점
 const webMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,1,6), new THREE.MeshBasicMaterial({color: 0xffffff}));
 webMesh.visible = false; scene.add(webMesh);
+const webMesh2 = new THREE.Mesh(webMesh.geometry, webMesh.material); webMesh2.visible = false; scene.add(webMesh2);
 const anchorDot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8), new THREE.MeshBasicMaterial({color: 0xffffff}));
 anchorDot.visible = false; scene.add(anchorDot);
+const anchorDot2 = new THREE.Mesh(anchorDot.geometry, anchorDot.material); anchorDot2.visible = false; scene.add(anchorDot2);
 
 // 1인칭 팔 (카메라에 붙어 있고, 내 팔 움직임을 따라감)
-const suitMat = new THREE.MeshBasicMaterial({color: 0x14b8a6}), gloveMat = new THREE.MeshBasicMaterial({color: 0xfbbf24});
+const suitMat = new THREE.MeshLambertMaterial({color: 0x14b8a6, emissive: 0x053a35}), bandMat = new THREE.MeshBasicMaterial({color: 0xe5e7eb});
 function makeArm(){
   const g = new THREE.Group();
   const up = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 1, 8), suitMat);
   const fo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 1, 8), suitMat);
-  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), gloveMat);
-  g.add(up, fo, glove); camera.add(g);
-  return {up, fo, glove, el: new THREE.Vector3(), ha: new THREE.Vector3(), init: false};
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), new THREE.MeshBasicMaterial({color: 0xfbbf24}));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1, 10), bandMat);
+  g.add(up, fo, glove, band); camera.add(g);
+  return {up, fo, glove, band, el: new THREE.Vector3(), ha: new THREE.Vector3(), init: false};
 }
 const arms = [makeArm(), makeArm()];   // 0 = 왼팔, 1 = 오른팔
 function placeSeg(m, a, b){
@@ -126,33 +241,118 @@ function updateArm(arm, side){
   if(!arm.init){ arm.el.copy(el); arm.ha.copy(ha); arm.init = true; }
   arm.el.lerp(el, 0.5); arm.ha.lerp(ha, 0.5);
   placeSeg(arm.up, sh, arm.el); placeSeg(arm.fo, arm.el, arm.ha); arm.glove.position.copy(arm.ha);
+  placeSeg(arm.band, arm.el.clone().lerp(arm.ha, 0.72), arm.el.clone().lerp(arm.ha, 0.86));
+  arm.glove.material.color.setHex(attached && attachSide === side ? 0x7dfff0 : 0xfbbf24);
 }
 
 // ---------- 월드 (건물 + 드론) ----------
 const SEG = 24, INNER = 16;
+const cen = i => Math.sin(i * 0.2) * Math.min(26, 8 + Math.max(0, i) * 0.12);   // 굽이치는 길의 중심선
+const boardMats = ['빵 맛집', '치킨', '라면', '24H', 'SALE', '코인노래방'].map((t, k) => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
+  const hue = [320, 180, 45, 140, 280, 10][k];
+  x.fillStyle = '#0b0b1a'; x.fillRect(0, 0, 256, 128);
+  x.strokeStyle = `hsl(${hue},100%,60%)`; x.lineWidth = 6; x.strokeRect(6, 6, 244, 116);
+  x.fillStyle = `hsl(${hue},100%,72%)`; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 128, 68);
+  const m = new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(c)}); m.userData.shared = true; return m;
+});
 let segs = new Map();
-function makeBuilding(side, zc){
+function makeBuilding(side, zc, cx){
   const w = 12 + Math.random()*10, h = 35 + Math.random()*100, d = 20;
-  const x0 = side > 0 ? INNER : -INNER - w;
+  const x0 = side > 0 ? cx + INNER : cx - INNER - w;
   const tex = baseTex.clone(); tex.needsUpdate = true; tex.repeat.set(w/9, h/9);
-  const mat = new THREE.MeshLambertMaterial({map: tex, color: new THREE.Color().setHSL(0.6 + Math.random()*0.1, 0.3, 0.55 + Math.random()*0.25)});
+  const etex = litTex.clone(); etex.needsUpdate = true; etex.repeat.set(w/9, h/9);
+  const mat = new THREE.MeshLambertMaterial({map: tex, emissive: 0xffffff, emissiveMap: etex, emissiveIntensity: 0.9,
+    color: new THREE.Color().setHSL(0.6 + Math.random()*0.1, 0.3, 0.55 + Math.random()*0.25)});
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   mesh.position.set(x0 + w/2, h/2, zc); scene.add(mesh);
+  // 옥상 구조물 + 안테나(빨간 불)
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w*0.55, 5, d*0.55), new THREE.MeshLambertMaterial({color: 0x2b3158}));
+  roof.position.set(0, h/2 + 2.5, 0); mesh.add(roof);
+  if(Math.random() < 0.6){
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 9, 5), new THREE.MeshBasicMaterial({color: 0x9aa3c7}));
+    ant.position.set(0, h/2 + 9, 0); mesh.add(ant);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6), new THREE.MeshBasicMaterial({color: 0xff3030}));
+    led.position.set(0, h/2 + 13.5, 0); mesh.add(led);
+  }
+  // 도로 쪽 모서리 네온
+  const neonCol = [0xff4fd8, 0x4fe8ff, 0xa78bfa, 0x6dff8a][(Math.random()*4)|0];
+  const neon = new THREE.Mesh(new THREE.BoxGeometry(0.35, h, 0.35), new THREE.MeshBasicMaterial({color: neonCol}));
+  neon.position.set(side > 0 ? -w/2 : w/2, 0, (Math.random() < 0.5 ? -1 : 1) * d/2); mesh.add(neon);
   return {x0, x1: x0 + w, top: h, zc, mesh};
 }
 function makeSeg(i){
   const zc = -(i + 0.5) * SEG;
-  const s = {i, zc, L: makeBuilding(-1, zc), R: makeBuilding(1, zc), drone: null};
-  if(i > 6 && Math.random() < 0.4){
-    const m = new THREE.Mesh(new THREE.SphereGeometry(2, 12, 12), new THREE.MeshBasicMaterial({color: 0xff3b3b}));
-    m.position.set((Math.random()-0.5)*16, 10 + Math.random()*40, zc + (Math.random()-0.5)*12);
+  const cx = cen(i);
+  const s = {i, zc, cx, L: makeBuilding(-1, zc, cx), R: makeBuilding(1, zc, cx), drone: null};
+  s.orbs = [];
+  if(i > 6 && Math.random() < Math.min(0.7, 0.25 + i/500)){
+    const m = new THREE.Group();
+    m.add(new THREE.Mesh(new THREE.SphereGeometry(2, 12, 12), new THREE.MeshBasicMaterial({color: 0xff3b3b})));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.18, 8, 24), new THREE.MeshBasicMaterial({color: 0xff9a9a}));
+    ring.rotation.x = Math.PI/2; m.add(ring);
+    m.position.set(cx + (Math.random()-0.5)*14, 10 + Math.random()*40, zc + (Math.random()-0.5)*12);
+    m.userData.by = m.position.y; m.userData.bx = m.position.x;
     scene.add(m); s.drone = m;
   }
+  if(i > 3 && Math.random() < 0.55){          // 구슬 줄 (4개가 곡선으로 이어짐)
+    const ox = cx + (Math.random()-0.5)*20, oy = 8 + Math.random()*45;
+    for(let k = 0; k < 4; k++){
+      const o = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2, 1), new THREE.MeshBasicMaterial({color: 0x5ffbf1}));
+      o.add(new THREE.Mesh(new THREE.IcosahedronGeometry(2, 0), new THREE.MeshBasicMaterial({color: 0x5ffbf1, wireframe: true})));
+      o.position.set(ox + Math.sin(k * 0.9) * 3, oy + k * 1.6, zc - 9 + k * 6);
+      scene.add(o); s.orbs.push(o);
+    }
+  }
+  decorate(s, i, cx, zc);
   segs.set(i, s);
 }
+function decorate(s, i, cx, zc){
+  s.extras = []; s.bridge = null; s.gate = null; s.gatePassed = false;
+  const add = m => { scene.add(m); s.extras.push(m); return m; };
+  const rd = new THREE.Mesh(new THREE.PlaneGeometry(32, SEG), road.material);
+  rd.rotation.x = -Math.PI/2; rd.position.set(cx, 0.06, zc); add(rd);
+  for(const sd of [-1, 1]){                                    // 가로등
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), new THREE.MeshBasicMaterial({color: 0x4a5280}));
+    pole.position.set(cx + sd * 14.5, 4, zc); add(pole);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({color: 0xffe2a8}));
+    lamp.position.set(cx + sd * 14.5, 8.3, zc); add(lamp);
+  }
+  for(const side of [-1, 1]) if(Math.random() < 0.4){        // 네온 간판
+    const b = side > 0 ? s.R : s.L;
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.5), boardMats[(Math.random() * boardMats.length) | 0]);
+    bd.position.set(side > 0 ? b.x0 - 0.15 : b.x1 + 0.15, 14 + Math.random() * (b.top - 22), zc + (Math.random() - 0.5) * 6);
+    bd.rotation.y = side > 0 ? -Math.PI/2 : Math.PI/2; add(bd);
+  }
+  if(Math.random() < 0.6){                                     // 달리는 차
+    const car = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 4.6), new THREE.MeshBasicMaterial({color: new THREE.Color().setHSL(Math.random(), 0.8, 0.55)}));
+    car.position.set(cx + (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 8), 0.75, zc + (Math.random() - 0.5) * 14);
+    car.userData.vz = (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 10); car.userData.z0 = zc; add(car);
+  }
+  if(i > 8 && i % 9 === 4){                                    // 길을 가로막는 구름다리
+    const by = 28 + Math.random() * 30;
+    const br = new THREE.Mesh(new THREE.BoxGeometry(32, 3, 8), new THREE.MeshLambertMaterial({color: 0x39406e, emissive: 0x222850}));
+    br.position.set(cx, by, zc); add(br);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(32.2, 0.6, 8.2), new THREE.MeshBasicMaterial({color: 0xff9f43}));
+    trim.position.set(cx, by - 1.7, zc); add(trim);
+    s.bridge = {x: cx, y: by, z: zc};
+  } else if(i > 4 && Math.random() < 0.22){                    // 통과하는 링
+    const g = new THREE.Mesh(new THREE.TorusGeometry(7, 0.5, 8, 32), new THREE.MeshBasicMaterial({color: 0xff4fd8}));
+    g.position.set(cx + (Math.random() - 0.5) * 12, 16 + Math.random() * 40, zc + 6); add(g); s.gate = g;
+  }
+}
+function disposeObj(root){
+  scene.remove(root);
+  root.traverse(o => {
+    if(o.geometry) o.geometry.dispose();
+    if(o.material && !o.material.userData.shared){ for(const k of ['map', 'emissiveMap']) if(o.material[k]) o.material[k].dispose(); o.material.dispose(); }
+  });
+}
 function killSeg(s){
-  for(const b of [s.L, s.R]){ scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.map.dispose(); b.mesh.material.dispose(); }
-  if(s.drone){ scene.remove(s.drone); s.drone.geometry.dispose(); s.drone.material.dispose(); }
+  disposeObj(s.L.mesh); disposeObj(s.R.mesh);
+  if(s.drone) disposeObj(s.drone);
+  for(const o of s.orbs) disposeObj(o);
+  for(const m of s.extras) disposeObj(m);
 }
 function clearWorld(){ for(const s of segs.values()) killSeg(s); segs.clear(); }
 function ensureSegs(){
@@ -166,6 +366,29 @@ let landmarker = null, camOn = false, lastVT = -1;
 let poseL = false, poseR = false, poseLean = 0;
 let poseLM = null, poseSW = 0.2, hyT = 0, hpT = 0, headYaw = 0, headPitch = 0;
 let calN = 0, calP = 0, calY = 0, pBase = 0, yBase = 0;
+let handLM = null, handOK = false, gestL = false, gestR = false;
+// 🤘 = 검지·새끼손가락만 펴고, 중지·약지는 접은 손모양
+function isHorns(h){
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), w = h[0];
+  const ext = (t, p) => d(h[t], w) > d(h[p], w) * 1.12;
+  const fold = (t, p) => d(h[t], w) < d(h[p], w) * 1.0;
+  return ext(8, 6) && ext(20, 18) && fold(12, 10) && fold(16, 14);
+}
+function readHands(lmPose){
+  gestL = gestR = false;
+  if(!handOK) return;
+  const r = handLM.detectForVideo(video, performance.now());
+  for(const h of (r.landmarks || [])){
+    if(!isHorns(h)) continue;
+    let right;
+    if(lmPose && vis(lmPose[15]) && vis(lmPose[16])){
+      const dl = Math.hypot(h[0].x - lmPose[15].x, h[0].y - lmPose[15].y);
+      const dr = Math.hypot(h[0].x - lmPose[16].x, h[0].y - lmPose[16].y);
+      right = dr < dl;
+    } else right = h[0].x < 0.5;
+    if(right) gestR = true; else gestL = true;
+  }
+}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 async function initCamera(){
   try{
@@ -177,6 +400,13 @@ async function initCamera(){
     const opts = d => ({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:d}, runningMode:"VIDEO", numPoses:1});
     try{ landmarker = await PoseLandmarker.createFromOptions(fs, opts("GPU")); }
     catch(e){ landmarker = await PoseLandmarker.createFromOptions(fs, opts("CPU")); }
+    statusEl.textContent = '손 인식 도구 불러오는 중...';
+    const hopts = d => ({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate:d}, runningMode:"VIDEO", numHands:2, minHandDetectionConfidence:0.4, minHandPresenceConfidence:0.4, minTrackingConfidence:0.4});
+    try{
+      try{ handLM = await HandLandmarker.createFromOptions(fs, hopts("GPU")); }
+      catch(e){ handLM = await HandLandmarker.createFromOptions(fs, hopts("CPU")); }
+      handOK = true;
+    }catch(e){ console.error(e); handOK = false; }
     camOn = true; cam.style.display = 'block'; $('leanbar').style.display = 'block';
     statusEl.textContent = '카메라 OK! 전신이 보이게 서줘';
   }catch(e){
@@ -191,13 +421,27 @@ function readPose(){
   const res = landmarker.detectForVideo(video, performance.now());
   cg.save(); cg.scale(-1,1); cg.drawImage(video, -cam.width, 0, cam.width, cam.height); cg.restore();
   const lm = res.landmarks && res.landmarks[0];
-  if(!lm){ poseL = poseR = false; poseLean = 0; poseLM = null; hyT = hpT = 0; return; }
+  readHands(lm);
+  if(!lm){ poseL = gestL; poseR = gestR; poseLean = 0; poseLM = null; hyT = hpT = 0; posePull = false; return; }
   poseLM = lm;
   const shY = (lm[11].y + lm[12].y)/2;
   const sw = Math.max(0.08, Math.abs(lm[11].x - lm[12].x));
   poseSW = sw;
-  poseL = vis(lm[15]) && lm[15].y < shY - 0.12;   // 내 왼손
-  poseR = vis(lm[16]) && lm[16].y < shY - 0.12;   // 내 오른손
+  // 손 인식이 되면 🤘 모양일 때만, 안 되면 팔을 들어 올릴 때
+  poseL = handOK ? gestL : (vis(lm[15]) && lm[15].y < shY - 0.12);
+  poseR = handOK ? gestR : (vis(lm[16]) && lm[16].y < shY - 0.12);
+  { // 손 당기기 감지: 팔이 쭉 뻗었다가 몸쪽으로 확 접힘
+    let sum = 0, n = 0;
+    for(const [a, b] of [[11, 15], [12, 16]]) if(vis(lm[a]) && vis(lm[b])){
+      sum += Math.hypot(lm[b].x - lm[a].x, lm[b].y - lm[a].y, (lm[b].z - lm[a].z) * 0.6) / sw; n++; }
+    const now = performance.now();
+    if(n){
+      const r = sum / n; reachHist.push({t: now, r});
+      while(reachHist.length && now - reachHist[0].t > 450) reachHist.shift();
+      let mx = 0; for(const h of reachHist) mx = Math.max(mx, h.r);
+      posePull = (mx - r) > 0.6;
+    } else posePull = false;
+  }
   // 몸 기울이기: 어깨 중심 vs 엉덩이 중심 (엉덩이가 안 보이면 코로 대신)
   const shMx = (lm[11].x + lm[12].x)/2;
   if(vis(lm[23]) && vis(lm[24])) poseLean = clamp(-(shMx - (lm[23].x + lm[24].x)/2) / sw * 3.2, -1, 1);
@@ -224,50 +468,112 @@ function wantSide(){
 const wantLean = () => Math.abs(poseLean) > Math.abs(keyLean) ? poseLean : keyLean;
 
 // ---------- 게임 상태 ----------
+let bonus = 0, groundT = 0, sling = false, charge = 0, slAnch = null, wallT = 0, wallSide = 0;
+let zipping = false, zipT = 0, slingT = 0, slingKeys = false, slCool = 0, yankKey = false, posePull = false, reachHist = [];
 let state = 'menu', p, v, anchor, L, attachSide, attached, score, best = 0, camYaw, camPitch, camRoll, upHold = 0;
 try{ best = +localStorage.getItem('swingBest3d') || 0 }catch(e){}
 function reset(){
   clearWorld();
   p = new THREE.Vector3(0, 60, 0); v = new THREE.Vector3(0, 0, -28);
-  anchor = new THREE.Vector3(); attached = false; attachSide = 0; L = 0; score = 0;
+  anchor = new THREE.Vector3(); attached = false; attachSide = 0; L = 0; score = 0; bonus = 0; groundT = 0; sling = false; charge = 0; wallT = 0; zipping = false; slCool = 0; posePull = false; reachHist = [];
   camYaw = 0; camPitch = 0; camRoll = 0;
   ensureSegs();
 }
 reset();
 
-function attach(side){
+function findAnchor(side, far){
+  const lo = far ? 70 : 30, hi = far ? 170 : 120, pref = far ? 115 : 55;
   let bestB = null, bestD = 1e9;
   for(const s of segs.values()){
     const b = side > 0 ? s.R : s.L;
     const dz = p.z - s.zc;                      // 앞쪽이면 양수
-    if(dz > 25 && dz < 130 && b.top > p.y + 25 && dz < bestD){ bestD = dz; bestB = {b, s}; }
+    if(dz > lo && dz < hi && b.top > p.y + 25 && Math.abs(dz - pref) < bestD){ bestD = Math.abs(dz - pref); bestB = {b, s}; }
   }
-  if(bestB) anchor.set(side * INNER, Math.min(bestB.b.top - 3, p.y + 50), bestB.s.zc);
-  else anchor.set(side * 12, p.y + 55, p.z - 60);
+  return bestB ? new THREE.Vector3(side > 0 ? bestB.b.x0 : bestB.b.x1, Math.min(bestB.b.top - 3, p.y + 50), bestB.s.zc)
+               : new THREE.Vector3(cen(Math.floor(-(p.z - 60) / SEG)) + side * 12, p.y + 55, p.z - (far ? 110 : 60));
+}
+function launchSling(){
+  const mid = slAnch[0].clone().add(slAnch[1]).multiplyScalar(0.5);
+  const dir = mid.sub(p); dir.y = dir.y * 0.4 + 10; dir.normalize();
+  const spd = 36 + 60 * charge;
+  v.copy(dir).multiplyScalar(spd);
+  if(v.z > -spd * 0.4) v.z = -spd * 0.4;
+  sling = false; burst(500, 4000, 0.3, 0.7);
+  pop(charge > 0.7 ? 'SLINGSHOT!!' : 'SLINGSHOT');
+  charge = 0;
+}
+function attach(side){
+  anchor.copy(findAnchor(side));
   L = Math.max(20, anchor.distanceTo(p));
   attached = true; attachSide = side;
+  v.x = v.x * 0.3 + side * 10;                  // 줄 붙이는 순간 그쪽으로 확 꺾기
+  burst(700, 3200, 0.16, 0.45);
 }
 
 function gameOver(){
   state = 'over'; attached = false;
+  burst(300, 50, 0.6, 0.9); if(windG) windG.gain.value = 0;
   if(score > best){ best = score; try{ localStorage.setItem('swingBest3d', best) }catch(e){} }
   $('overScore').textContent = score + ' m  (최고 ' + best + ' m)';
   overEl.style.display = 'flex';
 }
 
 function step(dt){
-  const want = wantSide(), lean = wantLean();
-  if(want !== 0 && (!attached || attachSide !== want)) attach(want);
-  if(want === 0 && attached) attached = false;
+  const wl = poseL || keyL || touchL, wr = poseR || keyR || touchR;
+  const both = wl && wr, lean = wantLean();
+  const want = both ? 0 : (wr ? 1 : (wl ? -1 : 0));
+  let launched = false;
+  slCool = Math.max(0, slCool - dt);
+  if(both && !sling && slCool <= 0){          // 🤘🤘 = 멀리 앞쪽에 거미줄 2개 발사
+    sling = true; zipping = false; slingT = 0; slingKeys = !(poseL && poseR); attached = false;
+    slAnch = [findAnchor(-1, true), findAnchor(1, true)];
+    burst(200, 700, 0.25, 0.35);
+  }
+  if(sling && !zipping){
+    slingT += dt;
+    const keyUp = slingKeys && !(keyL || touchL || keyR || touchR);
+    if((slingT > 0.3 && (posePull || keyUp || yankKey)) || slingT > 0.45){   // 쏘자마자 확 당김 (손 당기면 바로, 아니면 자동)
+      zipping = true; zipT = 0; posePull = false; reachHist.length = 0;
+      burst(300, 2500, 0.3, 0.8); pop('ZIP!');
+    } else if(slingT > 3){ sling = false; slCool = 0.6; }
+  }
+  yankKey = false;
+  if(!sling && !launched){
+    if(want !== 0 && (!attached || attachSide !== want)) attach(want);
+    if(want === 0 && attached){ attached = false; v.multiplyScalar(1.08); v.y += 4; burst(300, 900, 0.1, 0.2); }
+  }
 
-  v.y -= 32 * dt;
-  v.x += lean * (attached ? 34 : 14) * dt;
+  if(sling){
+    if(zipping){
+      zipT += dt;
+      const dir = slAnch[0].clone().add(slAnch[1]).multiplyScalar(0.5).sub(p), dist = dir.length();
+      if(dist < 16 || zipT > 1.8){ zipping = false; sling = false; slCool = 0.8; v.y += 6; }
+      else {
+        const sp0 = Math.min(100, Math.max(v.length(), 55) + zipT * 120);
+        v.lerp(dir.normalize().multiplyScalar(sp0), 1 - Math.exp(-10 * dt));   // 현재 속도에서 부드럽게 가속
+      }
+    } else { v.y -= 26 * dt * 0.5; }              // 멈추지 않고 속도 유지한 채 날아가는 중
+  } else {
+    const wallRun = wallT > 0 && !attached;
+    v.y -= 26 * dt * (wallRun ? 0.15 : 1);
+    if(wallRun){
+      v.z -= 10 * dt;
+      if(headPitch > 0.25) v.y += 14 * dt; else if(headPitch < -0.25) v.y -= 8 * dt;
+      if(lean * wallSide > -0.3) v.x = wallSide * 2;
+    }
+  }
+  wallT = Math.max(0, wallT - dt);
+  v.x += (lean * (attached ? 34 : 14) + headYaw * (attached ? 26 : 12)) * dt;
+  v.x *= Math.exp(-(attached ? 0.4 : 1.4) * dt);   // 옆으로 가던 관성이 서서히 사라지게
   const fwd = -v.z;
-  if(fwd < 14) v.z -= 12 * dt;                  // 너무 느려지면 살짝 밀어주기
+  if(fwd < 14 && !sling) v.z -= 12 * dt;                  // 너무 느려지면 살짝 밀어주기
+  if(attached && p.z > anchor.z){ v.z -= 16 * dt; if(p.y < 25) v.y += 14 * dt; }   // 줄이 앞으로 잡아당기는 힘
+  const prevZ = p.z;
   p.addScaledVector(v, dt);
 
   if(attached){
     const d = p.distanceTo(anchor);
+    if(d < L) L = Math.max(25, d);              // 줄이 감겨서 항상 팽팽하게
     if(d > L){
       const n = p.clone().sub(anchor).multiplyScalar(1/d);
       p.copy(anchor).addScaledVector(n, L);
@@ -276,24 +582,52 @@ function step(dt){
     }
   }
   v.multiplyScalar(0.9995);
+  const sp = v.length(); if(sp > 75) v.multiplyScalar(Math.exp(-0.6 * dt)); if(sp > 100) v.multiplyScalar(100 / sp);
   if(p.y > 220){ p.y = 220; if(v.y > 0) v.y = 0; }
 
   ensureSegs();
-  score = Math.max(score, Math.floor(-p.z));
+  score = Math.floor(-p.z) + bonus;
 
-  if(p.y < 1.5) return gameOver();
+  // 땅: 스치면 속도만 줄고, 오래 닿아 있으면 게임 오버
+  if(p.y < 2){
+    p.y = 2; if(v.y < 0) v.y *= -0.2; v.x *= 0.9; v.z *= 0.97;
+    groundT += dt; if(groundT > 1.2) return gameOver();
+  } else groundT = Math.max(0, groundT - dt * 2);
   const c = Math.floor(-p.z / SEG);
   for(let i = c - 1; i <= c + 1; i++){
     const s = segs.get(i); if(!s) continue;
     if(Math.abs(p.z - s.zc) < 10.8){
-      for(const b of [s.L, s.R]) if(p.y < b.top && p.x > b.x0 - 0.8 && p.x < b.x1 + 0.8) return gameOver();
+      // 건물 벽: 죽지 않고 튕겨 나옴
+      if(p.y < s.R.top && p.x > s.R.x0 - 0.8){ p.x = s.R.x0 - 0.8; if(v.x > 0) v.x *= -0.3; v.z *= 0.998; wallT = 0.2; wallSide = 1; }
+      if(p.y < s.L.top && p.x < s.L.x1 + 0.8){ p.x = s.L.x1 + 0.8; if(v.x < 0) v.x *= -0.3; v.z *= 0.998; wallT = 0.2; wallSide = -1; }
     }
-    if(s.drone && p.distanceTo(s.drone.position) < 3.2) return gameOver();
+    const fast = v.length() > 45;
+    if(s.drone && p.distanceTo(s.drone.position) < (fast ? 5 : 3.2)){
+      if(fast){ disposeObj(s.drone); s.drone = null; bonus += 50; pop('드론 격파 +50'); burst(200, 1200, 0.35, 0.8); beep(220, 0.25, 0.3); }
+      else return gameOver();
+    }
+    if(s.orbs.length) s.orbs = s.orbs.filter(o => {
+      if(p.distanceTo(o.position) < 4){ disposeObj(o); bonus += 10; pop('+10'); beep(880, 0.1, 0.2); beep(1320, 0.14, 0.2, 0.06); return false; }
+      return true;
+    });
+    if(s.bridge && Math.abs(p.z - s.bridge.z) < 4.8 && Math.abs(p.x - s.bridge.x) < 17 && Math.abs(p.y - s.bridge.y) < 2.6) return gameOver();
+    if(s.gate && !s.gatePassed && prevZ > s.gate.position.z && p.z <= s.gate.position.z){
+      s.gatePassed = true;
+      if(Math.hypot(p.x - s.gate.position.x, p.y - s.gate.position.y) < 7.5){
+        bonus += 30; pop('GATE +30'); v.multiplyScalar(1.05); beep(660, 0.1, 0.2); beep(990, 0.15, 0.2, 0.07);
+        s.gate.material.color.setHex(0x5ffbf1);
+      }
+    }
   }
 }
 
 // ---------- 카메라/거미줄 그리기 ----------
 const UP = new THREE.Vector3(0,1,0);
+function drawWeb(mesh, from, to){
+  const dir = to.clone().sub(from), len = dir.length();
+  mesh.position.copy(from).addScaledVector(dir, 0.5); mesh.scale.set(1, len, 1);
+  mesh.quaternion.setFromUnitVectors(UP, dir.normalize()); mesh.visible = true;
+}
 function render(dt){
   const hs = Math.hypot(v.x, v.z);
   const ty = Math.atan2(-v.x, -v.z);
@@ -302,16 +636,33 @@ function render(dt){
   camYaw += dy * k;
   camPitch += (Math.max(-0.6, Math.min(0.6, Math.atan2(v.y, Math.max(hs, 1)) * 0.5)) - camPitch) * k;
   camRoll += ((-wantLean() * 0.22 - v.x * 0.012) - camRoll) * k;
-  camera.position.copy(p);
+  const shk = zipping ? 0.35 : Math.max(0, (v.length() - 60) / 60) * 0.2;   // 빠를수록 화면이 떨림
+  camera.position.set(p.x + (Math.random() - 0.5) * shk, p.y + (Math.random() - 0.5) * shk, p.z);
   const hk = Math.min(1, dt * 12);
   headYaw += (hyT - headYaw) * hk; headPitch += (hpT - headPitch) * hk;
   camera.rotation.set(clamp(camPitch + headPitch, -1.4, 1.4), camYaw - headYaw, camRoll);
   updateArm(arms[0], -1); updateArm(arms[1], 1);
   camera.updateMatrixWorld(true);
-  camera.fov = 72 + Math.min(25, Math.hypot(hs, v.y) * 0.5); camera.updateProjectionMatrix();
+  camera.fov = 72 + Math.min(25, Math.hypot(hs, v.y) * 0.5) + (zipping ? 12 : 0); camera.updateProjectionMatrix();
 
   ground.position.set(0, 0, Math.round(p.z / 24) * 24);
   ground.position.x = 0;
+  road.position.set(0, 0.06, ground.position.z);
+  updateStreaks(p, v);
+  skyG.position.copy(camera.position);
+  const tn = performance.now() / 1000;
+  for(const s of segs.values()){
+    if(s.drone){
+      s.drone.position.y = s.drone.userData.by + Math.sin(tn*2 + s.i)*3;
+      s.drone.position.x = s.drone.userData.bx + Math.sin(tn*1.3 + s.i)*8; s.drone.rotation.y = tn;
+    }
+    for(const o of s.orbs){ o.rotation.y = tn*2; o.rotation.x = tn; }
+    for(const m of s.extras) if(m.userData.vz){
+      m.position.z += m.userData.vz * dt; if(Math.abs(m.position.z - m.userData.z0) > 12) m.userData.vz *= -1;
+    }
+  }
+  if(windG) windG.gain.value = state === 'play' ? Math.min(0.3, Math.hypot(v.x, v.y, v.z) / 140) : 0;
+  $('spd').textContent = Math.round(Math.hypot(v.x, v.y, v.z) * 3.6) + ' km/h';
 
   if(attached){
     const hand = new THREE.Vector3(); arms[attachSide > 0 ? 1 : 0].glove.getWorldPosition(hand);
@@ -320,12 +671,23 @@ function render(dt){
     webMesh.scale.set(1, len, 1);
     webMesh.quaternion.setFromUnitVectors(UP, dir.normalize());
     webMesh.visible = true; anchorDot.position.copy(anchor); anchorDot.visible = true;
+  } else if(sling && slAnch){
+    const hl = new THREE.Vector3(), hr = new THREE.Vector3();
+    arms[0].glove.getWorldPosition(hl); arms[1].glove.getWorldPosition(hr);
+    const kk = zipping ? 1 : Math.min(1, slingT / 0.15);                // 거미줄이 날아가는 연출
+    const e0 = hl.clone().lerp(slAnch[0], kk), e1 = hr.clone().lerp(slAnch[1], kk);
+    drawWeb(webMesh, hl, e0); drawWeb(webMesh2, hr, e1);
+    anchorDot.position.copy(e0); anchorDot2.position.copy(e1); anchorDot.visible = anchorDot2.visible = true;
   } else { webMesh.visible = false; anchorDot.visible = false; }
-  renderer.render(scene, camera);
+  if(!sling){ webMesh2.visible = false; anchorDot2.visible = false; }
+  $('chargebar').style.display = (sling && !zipping) ? 'block' : 'none'; $('chargefill').style.width = Math.max(0, 100 - slingT / 3 * 100) + '%';
+  if(composer) composer.render(); else renderer.render(scene, camera);
 
   $('score').textContent = score + ' m';
   $('best').textContent = '최고 ' + best + ' m';
-  $('hands').textContent = attached ? (attachSide > 0 ? '오른쪽 거미줄 ON' : '왼쪽 거미줄 ON') : '손을 들어봐!';
+  $('hands').textContent = sling ? (zipping ? '슝~!' : '거미줄 2개 발사! 손을 몸쪽으로 확 당겨!')
+    : attached ? (attachSide > 0 ? '오른쪽 거미줄 ON' : '왼쪽 거미줄 ON')
+    : (wallT > 0 ? '벽 달리기! 고개를 들면 올라가' : '🤘 거미줄 / 🤘🤘 양손 새총');
   $('leandot').style.left = (67 + wantLean() * 64) + 'px';
 }
 
@@ -347,15 +709,20 @@ function restart(force){
   if(state === 'over' || force){ overEl.style.display = 'none'; reset(); state = 'play'; }
 }
 $('startBtn').onclick = async () => {
+  initAudio();
   const b = $('startBtn'); b.disabled = true; b.textContent = '준비 중...';
   await initCamera();
   panel.style.display = 'none'; reset(); state = 'play';
 };
 $('againBtn').onclick = () => restart(true);
+const hqLabel = () => { $('hqBtn').textContent = '그래픽: ' + (hq && composer ? '높음' : '낮음'); };
+$('hqBtn').onclick = () => { hq = !hq; try{ localStorage.setItem('swingHQ', hq ? '1' : '0'); }catch(e){} setupComposer(); hqLabel(); };
+hqLabel();
 
 addEventListener('keydown', e => {
   if(e.code === 'Space'){ keyR = true; restart(); e.preventDefault(); }
   if(e.code === 'KeyQ') keyL = true;
+  if(e.code === 'ArrowDown' || e.code === 'KeyS') yankKey = true;
   if(e.code === 'KeyC'){ calN = 0; calP = 0; calY = 0; }
   if(e.code === 'KeyE') keyR = true;
   if(e.code === 'ArrowRight') keyLean = 1;
@@ -366,12 +733,14 @@ addEventListener('keyup', e => {
   if(e.code === 'KeyQ') keyL = false;
   if(e.code === 'ArrowRight' || e.code === 'ArrowLeft') keyLean = 0;
 });
+const ptrs = new Map();
+const syncTouch = () => { const a = [...ptrs.values()]; touchL = a.includes(-1); touchR = a.includes(1); };
 $('three').addEventListener('pointerdown', e => {
-  if(e.clientX < innerWidth/2) touchL = true; else touchR = true;
+  ptrs.set(e.pointerId, e.clientX < innerWidth/2 ? -1 : 1); syncTouch();
   if(state === 'over') restart();
 });
-const clearTouch = () => { touchL = touchR = false; };
-addEventListener('pointerup', clearTouch); addEventListener('pointercancel', clearTouch);
+const endPtr = e => { ptrs.delete(e.pointerId); syncTouch(); };
+addEventListener('pointerup', endPtr); addEventListener('pointercancel', endPtr);
 </script>
 </body>
 </html>
