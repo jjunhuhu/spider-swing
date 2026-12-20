@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>거미줄 스윙 1인칭 - 모션캡쳐 게임</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b1020;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+  canvas#three{position:fixed;inset:0;width:100%;height:100%;display:block}
+  video{display:none}
+  #cam{position:fixed;right:8px;bottom:8px;width:160px;height:120px;border:2px solid #2dd4bf;border-radius:8px;background:#000;display:none;opacity:.9}
+  #hud{position:fixed;left:12px;top:10px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none}
+  #score{font-size:30px}
+  #best,#hands{font-size:14px;opacity:.85}
+  #leanbar{position:fixed;left:50%;top:14px;width:140px;height:8px;margin-left:-70px;background:#2dd4bf55;border-radius:4px;display:none}
+  #leandot{position:absolute;top:-4px;left:67px;width:6px;height:16px;background:#fff;border-radius:3px}
+  #status{position:fixed;left:12px;bottom:10px;font-size:13px;opacity:.85;text-shadow:0 1px 4px #000}
+  #panel,#over{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(5,8,20,.82);text-align:center;padding:16px}
+  #over{display:none;background:rgba(5,8,20,.7)}
+  h1{margin:0;font-size:28px;color:#2dd4bf}
+  p{margin:0;max-width:540px;line-height:1.55;font-size:15px}
+  button{font-size:20px;padding:12px 28px;border:0;border-radius:12px;background:#2dd4bf;color:#04201c;font-weight:700}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<canvas id="three"></canvas>
+<video id="video" playsinline muted></video>
+<canvas id="cam" width="160" height="120"></canvas>
+<div id="hud"><div id="score">0 m</div><div id="best"></div><div id="hands"></div></div>
+<div id="leanbar"><div id="leandot"></div></div>
+<div id="status"></div>
+
+<div id="panel">
+  <h1>거미줄 스윙 (1인칭)</h1>
+  <p><b>오른손을 머리 위로</b> 들면 오른쪽 건물에, <b>왼손을 들면</b> 왼쪽 건물에 거미줄이 붙어.<br>
+  <b>손을 내리면</b> 줄을 놓고 날아가.<br>
+  <b>몸통을 좌우로 기울이면</b> 방향이 바뀌어.<br>
+  <b>고개를 돌리거나 숙이면</b> 시점이 따라 움직이고, <b>팔을 움직이면</b> 화면 속 히어로 팔도 똑같이 움직여.<br>
+  땅, 건물, 빨간 드론에 닿으면 끝!</p>
+  <p style="opacity:.7;font-size:13px">카메라가 안 될 때: 화면 왼쪽/오른쪽 꾹 누르기 (또는 Q / 스페이스), 방향키 ← → = 기울이기<br>전신이 보이게 카메라에서 2~3걸음 떨어져 서줘</p>
+  <button id="startBtn">시작하기</button>
+</div>
+<div id="over">
+  <h1>게임 오버</h1>
+  <p id="overScore" style="font-size:22px"></p>
+  <p>화면 터치 / 스페이스바 / 손 들고 1초 = 다시 하기</p>
+  <button id="againBtn">다시 하기</button>
+</div>
+
+<script type="module">
+import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $ = id => document.getElementById(id);
+const video = $('video'), cam = $('cam'), cg = cam.getContext('2d');
+const statusEl = $('status'), panel = $('panel'), overEl = $('over');
+
+// ---------- Three.js 기본 ----------
+const renderer = new THREE.WebGLRenderer({canvas: $('three'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const SKY = 0x1a2145;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 70, 400);
+const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xaab8ff, 0x302040, 0.9));
+const sun = new THREE.DirectionalLight(0xffd9b0, 0.8); sun.position.set(-30, 80, 20); scene.add(sun);
+function resize(){ renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// 창문 텍스처
+const winCv = document.createElement('canvas'); winCv.width = 64; winCv.height = 64;
+{ const c = winCv.getContext('2d'); c.fillStyle = '#20274a'; c.fillRect(0,0,64,64);
+  for(let y=4;y<64;y+=16) for(let x=4;x<64;x+=16){ c.fillStyle = Math.random()<0.45 ? '#ffd27a' : '#2f3a6b'; c.fillRect(x,y,8,10); } }
+const baseTex = new THREE.CanvasTexture(winCv);
+baseTex.wrapS = baseTex.wrapT = THREE.RepeatWrapping;
+
+// 땅 (격자 무늬로 속도감)
+const gCv = document.createElement('canvas'); gCv.width = 64; gCv.height = 64;
+{ const c = gCv.getContext('2d'); c.fillStyle = '#12142a'; c.fillRect(0,0,64,64); c.fillStyle = '#2dd4bf55'; c.fillRect(0,0,64,2); c.fillRect(0,0,2,64); }
+const gTex = new THREE.CanvasTexture(gCv); gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(400/24, 1400/24);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 1400), new THREE.MeshBasicMaterial({map: gTex}));
+ground.rotation.x = -Math.PI/2; scene.add(ground);
+
+// 거미줄 (원통) + 앵커 점
+const webMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,1,6), new THREE.MeshBasicMaterial({color: 0xffffff}));
+webMesh.visible = false; scene.add(webMesh);
+const anchorDot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8), new THREE.MeshBasicMaterial({color: 0xffffff}));
+anchorDot.visible = false; scene.add(anchorDot);
+
+// 1인칭 팔 (카메라에 붙어 있고, 내 팔 움직임을 따라감)
+const suitMat = new THREE.MeshBasicMaterial({color: 0x14b8a6}), gloveMat = new THREE.MeshBasicMaterial({color: 0xfbbf24});
+function makeArm(){
+  const g = new THREE.Group();
+  const up = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 1, 8), suitMat);
+  const fo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 1, 8), suitMat);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), gloveMat);
+  g.add(up, fo, glove); camera.add(g);
+  return {up, fo, glove, el: new THREE.Vector3(), ha: new THREE.Vector3(), init: false};
+}
+const arms = [makeArm(), makeArm()];   // 0 = 왼팔, 1 = 오른팔
+function placeSeg(m, a, b){
+  const d = b.clone().sub(a), len = Math.max(0.01, d.length());
+  m.position.copy(a).addScaledVector(d, 0.5); m.scale.set(1, len, 1);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize());
+}
+function updateArm(arm, side){
+  const sh = new THREE.Vector3(side * 0.5, -0.55, -0.45);
+  let el, ha;
+  const si = side > 0 ? 12 : 11, ei = side > 0 ? 14 : 13, wi = side > 0 ? 16 : 15;
+  const lm = poseLM;
+  if(lm && vis(lm[wi]) && vis(lm[ei]) && vis(lm[si])){
+    const s = lm[si], K = 0.42;
+    const map = q => new THREE.Vector3(
+      sh.x + -(q.x - s.x) / poseSW * K,
+      sh.y + -(q.y - s.y) / poseSW * K,
+      sh.z + (q.z - s.z) / poseSW * K * 0.6);
+    el = map(lm[ei]); ha = map(lm[wi]);
+  } else {
+    const want = (side > 0 ? (keyR || touchR) : (keyL || touchL));
+    if(want){ el = sh.clone().add(new THREE.Vector3(side*0.12, 0.3, -0.15)); ha = sh.clone().add(new THREE.Vector3(side*0.05, 0.75, -0.45)); }
+    else { el = sh.clone().add(new THREE.Vector3(side*0.12, -0.3, -0.12)); ha = sh.clone().add(new THREE.Vector3(side*0.05, -0.45, -0.5)); }
+  }
+  if(!arm.init){ arm.el.copy(el); arm.ha.copy(ha); arm.init = true; }
+  arm.el.lerp(el, 0.5); arm.ha.lerp(ha, 0.5);
+  placeSeg(arm.up, sh, arm.el); placeSeg(arm.fo, arm.el, arm.ha); arm.glove.position.copy(arm.ha);
+}
+
+// ---------- 월드 (건물 + 드론) ----------
+const SEG = 24, INNER = 16;
+let segs = new Map();
+function makeBuilding(side, zc){
+  const w = 12 + Math.random()*10, h = 35 + Math.random()*100, d = 20;
+  const x0 = side > 0 ? INNER : -INNER - w;
+  const tex = baseTex.clone(); tex.needsUpdate = true; tex.repeat.set(w/9, h/9);
+  const mat = new THREE.MeshLambertMaterial({map: tex, color: new THREE.Color().setHSL(0.6 + Math.random()*0.1, 0.3, 0.55 + Math.random()*0.25)});
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x0 + w/2, h/2, zc); scene.add(mesh);
+  return {x0, x1: x0 + w, top: h, zc, mesh};
+}
+function makeSeg(i){
+  const zc = -(i + 0.5) * SEG;
+  const s = {i, zc, L: makeBuilding(-1, zc), R: makeBuilding(1, zc), drone: null};
+  if(i > 6 && Math.random() < 0.4){
+    const m = new THREE.Mesh(new THREE.SphereGeometry(2, 12, 12), new THREE.MeshBasicMaterial({color: 0xff3b3b}));
+    m.position.set((Math.random()-0.5)*16, 10 + Math.random()*40, zc + (Math.random()-0.5)*12);
+    scene.add(m); s.drone = m;
+  }
+  segs.set(i, s);
+}
+function killSeg(s){
+  for(const b of [s.L, s.R]){ scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.map.dispose(); b.mesh.material.dispose(); }
+  if(s.drone){ scene.remove(s.drone); s.drone.geometry.dispose(); s.drone.material.dispose(); }
+}
+function clearWorld(){ for(const s of segs.values()) killSeg(s); segs.clear(); }
+function ensureSegs(){
+  const c = Math.floor(-p.z / SEG);
+  for(let i = c - 3; i < c + 20; i++) if(!segs.has(i)) makeSeg(i);
+  for(const [i, s] of segs) if(i < c - 4){ killSeg(s); segs.delete(i); }
+}
+
+// ---------- 몸 인식 ----------
+let landmarker = null, camOn = false, lastVT = -1;
+let poseL = false, poseR = false, poseLean = 0;
+let poseLM = null, poseSW = 0.2, hyT = 0, hpT = 0, headYaw = 0, headPitch = 0;
+let calN = 0, calP = 0, calY = 0, pBase = 0, yBase = 0;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+async function initCamera(){
+  try{
+    statusEl.textContent = '카메라 켜는 중...';
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:640, height:480}, audio:false});
+    video.srcObject = stream; await video.play();
+    statusEl.textContent = '몸 인식 도구 불러오는 중...';
+    const fs = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const opts = d => ({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:d}, runningMode:"VIDEO", numPoses:1});
+    try{ landmarker = await PoseLandmarker.createFromOptions(fs, opts("GPU")); }
+    catch(e){ landmarker = await PoseLandmarker.createFromOptions(fs, opts("CPU")); }
+    camOn = true; cam.style.display = 'block'; $('leanbar').style.display = 'block';
+    statusEl.textContent = '카메라 OK! 전신이 보이게 서줘';
+  }catch(e){
+    console.error(e);
+    statusEl.textContent = '카메라 실패 → 화면 누르기/키보드로 해봐 (' + (e.name || 'error') + ')';
+  }
+}
+const vis = l => (l.visibility ?? 1) > 0.4;
+function readPose(){
+  if(!camOn || video.readyState < 2 || video.currentTime === lastVT) return;
+  lastVT = video.currentTime;
+  const res = landmarker.detectForVideo(video, performance.now());
+  cg.save(); cg.scale(-1,1); cg.drawImage(video, -cam.width, 0, cam.width, cam.height); cg.restore();
+  const lm = res.landmarks && res.landmarks[0];
+  if(!lm){ poseL = poseR = false; poseLean = 0; poseLM = null; hyT = hpT = 0; return; }
+  poseLM = lm;
+  const shY = (lm[11].y + lm[12].y)/2;
+  const sw = Math.max(0.08, Math.abs(lm[11].x - lm[12].x));
+  poseSW = sw;
+  poseL = vis(lm[15]) && lm[15].y < shY - 0.12;   // 내 왼손
+  poseR = vis(lm[16]) && lm[16].y < shY - 0.12;   // 내 오른손
+  // 몸 기울이기: 어깨 중심 vs 엉덩이 중심 (엉덩이가 안 보이면 코로 대신)
+  const shMx = (lm[11].x + lm[12].x)/2;
+  if(vis(lm[23]) && vis(lm[24])) poseLean = clamp(-(shMx - (lm[23].x + lm[24].x)/2) / sw * 3.2, -1, 1);
+  else poseLean = clamp(-(lm[0].x - shMx) / sw * 1.2, -1, 1);
+  // 머리 돌리기/숙이기: 코 vs 두 귀
+  if(vis(lm[7]) && vis(lm[8])){
+    const earD = Math.max(0.03, Math.abs(lm[7].x - lm[8].x));
+    const ex = (lm[7].x + lm[8].x)/2, ey = (lm[7].y + lm[8].y)/2;
+    const yawR = -(lm[0].x - ex) / earD, pitR = (lm[0].y - ey) / earD;
+    if(calN < 30){ calP += pitR; calY += yawR; calN++; pBase = calP/calN; yBase = calY/calN; }
+    hyT = clamp((yawR - yBase) * 1.6, -1.1, 1.1);
+    hpT = clamp(-(pitR - pBase) * 1.3, -0.8, 0.8);
+  }
+  cg.fillStyle = '#2dd4bf';
+  for(const i of [0,11,12,13,14,15,16,23,24]){ const q = lm[i]; if(vis(q)){ cg.beginPath(); cg.arc((1-q.x)*cam.width, q.y*cam.height, 3, 0, 7); cg.fill(); } }
+}
+
+// ---------- 키보드/터치 대체 입력 ----------
+let keyL = false, keyR = false, touchL = false, touchR = false, keyLean = 0;
+function wantSide(){
+  const l = poseL || keyL || touchL, r = poseR || keyR || touchR;
+  if(r) return 1; if(l) return -1; return 0;
+}
+const wantLean = () => Math.abs(poseLean) > Math.abs(keyLean) ? poseLean : keyLean;
+
+// ---------- 게임 상태 ----------
+let state = 'menu', p, v, anchor, L, attachSide, attached, score, best = 0, camYaw, camPitch, camRoll, upHold = 0;
+try{ best = +localStorage.getItem('swingBest3d') || 0 }catch(e){}
+function reset(){
+  clearWorld();
+  p = new THREE.Vector3(0, 60, 0); v = new THREE.Vector3(0, 0, -28);
+  anchor = new THREE.Vector3(); attached = false; attachSide = 0; L = 0; score = 0;
+  camYaw = 0; camPitch = 0; camRoll = 0;
+  ensureSegs();
+}
+reset();
+
+function attach(side){
+  let bestB = null, bestD = 1e9;
+  for(const s of segs.values()){
+    const b = side > 0 ? s.R : s.L;
+    const dz = p.z - s.zc;                      // 앞쪽이면 양수
+    if(dz > 25 && dz < 130 && b.top > p.y + 25 && dz < bestD){ bestD = dz; bestB = {b, s}; }
+  }
+  if(bestB) anchor.set(side * INNER, Math.min(bestB.b.top - 3, p.y + 50), bestB.s.zc);
+  else anchor.set(side * 12, p.y + 55, p.z - 60);
+  L = Math.max(20, anchor.distanceTo(p));
+  attached = true; attachSide = side;
+}
+
+function gameOver(){
+  state = 'over'; attached = false;
+  if(score > best){ best = score; try{ localStorage.setItem('swingBest3d', best) }catch(e){} }
+  $('overScore').textContent = score + ' m  (최고 ' + best + ' m)';
+  overEl.style.display = 'flex';
+}
+
+function step(dt){
+  const want = wantSide(), lean = wantLean();
+  if(want !== 0 && (!attached || attachSide !== want)) attach(want);
+  if(want === 0 && attached) attached = false;
+
+  v.y -= 32 * dt;
+  v.x += lean * (attached ? 34 : 14) * dt;
+  const fwd = -v.z;
+  if(fwd < 14) v.z -= 12 * dt;                  // 너무 느려지면 살짝 밀어주기
+  p.addScaledVector(v, dt);
+
+  if(attached){
+    const d = p.distanceTo(anchor);
+    if(d > L){
+      const n = p.clone().sub(anchor).multiplyScalar(1/d);
+      p.copy(anchor).addScaledVector(n, L);
+      const dot = v.dot(n);
+      if(dot > 0) v.addScaledVector(n, -dot);
+    }
+  }
+  v.multiplyScalar(0.9995);
+  if(p.y > 220){ p.y = 220; if(v.y > 0) v.y = 0; }
+
+  ensureSegs();
+  score = Math.max(score, Math.floor(-p.z));
+
+  if(p.y < 1.5) return gameOver();
+  const c = Math.floor(-p.z / SEG);
+  for(let i = c - 1; i <= c + 1; i++){
+    const s = segs.get(i); if(!s) continue;
+    if(Math.abs(p.z - s.zc) < 10.8){
+      for(const b of [s.L, s.R]) if(p.y < b.top && p.x > b.x0 - 0.8 && p.x < b.x1 + 0.8) return gameOver();
+    }
+    if(s.drone && p.distanceTo(s.drone.position) < 3.2) return gameOver();
+  }
+}
+
+// ---------- 카메라/거미줄 그리기 ----------
+const UP = new THREE.Vector3(0,1,0);
+function render(dt){
+  const hs = Math.hypot(v.x, v.z);
+  const ty = Math.atan2(-v.x, -v.z);
+  let dy = ty - camYaw; while(dy > Math.PI) dy -= 2*Math.PI; while(dy < -Math.PI) dy += 2*Math.PI;
+  const k = Math.min(1, dt * 4);
+  camYaw += dy * k;
+  camPitch += (Math.max(-0.6, Math.min(0.6, Math.atan2(v.y, Math.max(hs, 1)) * 0.5)) - camPitch) * k;
+  camRoll += ((-wantLean() * 0.22 - v.x * 0.012) - camRoll) * k;
+  camera.position.copy(p);
+  const hk = Math.min(1, dt * 12);
+  headYaw += (hyT - headYaw) * hk; headPitch += (hpT - headPitch) * hk;
+  camera.rotation.set(clamp(camPitch + headPitch, -1.4, 1.4), camYaw + headYaw, camRoll);
+  updateArm(arms[0], -1); updateArm(arms[1], 1);
+  camera.updateMatrixWorld(true);
+  camera.fov = 72 + Math.min(25, Math.hypot(hs, v.y) * 0.5); camera.updateProjectionMatrix();
+
+  ground.position.set(0, 0, Math.round(p.z / 24) * 24);
+  ground.position.x = 0;
+
+  if(attached){
+    const hand = new THREE.Vector3(); arms[attachSide > 0 ? 1 : 0].glove.getWorldPosition(hand);
+    const dir = anchor.clone().sub(hand), len = dir.length();
+    webMesh.position.copy(hand).addScaledVector(dir, 0.5);
+    webMesh.scale.set(1, len, 1);
+    webMesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+    webMesh.visible = true; anchorDot.position.copy(anchor); anchorDot.visible = true;
+  } else { webMesh.visible = false; anchorDot.visible = false; }
+  renderer.render(scene, camera);
+
+  $('score').textContent = score + ' m';
+  $('best').textContent = '최고 ' + best + ' m';
+  $('hands').textContent = attached ? (attachSide > 0 ? '오른쪽 거미줄 ON' : '왼쪽 거미줄 ON') : '손을 들어봐!';
+  $('leandot').style.left = (67 + wantLean() * 64) + 'px';
+}
+
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.033, (now - last)/1000); last = now;
+  readPose();
+  if(state === 'play') step(dt);
+  if(state === 'over'){
+    upHold = (poseL || poseR) ? upHold + dt : 0;
+    if(upHold > 1){ upHold = 0; restart(true); }
+  }
+  render(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function restart(force){
+  if(state === 'over' || force){ overEl.style.display = 'none'; reset(); state = 'play'; }
+}
+$('startBtn').onclick = async () => {
+  const b = $('startBtn'); b.disabled = true; b.textContent = '준비 중...';
+  await initCamera();
+  panel.style.display = 'none'; reset(); state = 'play';
+};
+$('againBtn').onclick = () => restart(true);
+
+addEventListener('keydown', e => {
+  if(e.code === 'Space'){ keyR = true; restart(); e.preventDefault(); }
+  if(e.code === 'KeyQ') keyL = true;
+  if(e.code === 'KeyC'){ calN = 0; calP = 0; calY = 0; }
+  if(e.code === 'KeyE') keyR = true;
+  if(e.code === 'ArrowRight') keyLean = 1;
+  if(e.code === 'ArrowLeft') keyLean = -1;
+});
+addEventListener('keyup', e => {
+  if(e.code === 'Space' || e.code === 'KeyE') keyR = false;
+  if(e.code === 'KeyQ') keyL = false;
+  if(e.code === 'ArrowRight' || e.code === 'ArrowLeft') keyLean = 0;
+});
+$('three').addEventListener('pointerdown', e => {
+  if(e.clientX < innerWidth/2) touchL = true; else touchR = true;
+  if(state === 'over') restart();
+});
+const clearTouch = () => { touchL = touchR = false; };
+addEventListener('pointerup', clearTouch); addEventListener('pointercancel', clearTouch);
+</script>
+</body>
+</html>
