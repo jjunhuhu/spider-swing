@@ -305,7 +305,7 @@ function render(dt){
   camera.position.copy(p);
   const hk = Math.min(1, dt * 12);
   headYaw += (hyT - headYaw) * hk; headPitch += (hpT - headPitch) * hk;
-  camera.rotation.set(clamp(camPitch + headPitch, -1.4, 1.4), camYaw + headYaw, camRoll);
+  camera.rotation.set(clamp(camPitch + headPitch, -1.4, 1.4), camYaw - headYaw, camRoll);
   updateArm(arms[0], -1); updateArm(arms[1], 1);
   camera.updateMatrixWorld(true);
   camera.fov = 72 + Math.min(25, Math.hypot(hs, v.y) * 0.5); camera.updateProjectionMatrix();
